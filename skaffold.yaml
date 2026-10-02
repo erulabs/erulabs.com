@@ -1,4 +1,4 @@
-apiVersion: skaffold/v2beta29
+apiVersion: skaffold/v4beta14
 kind: Config
 build:
   artifacts:
@@ -10,10 +10,12 @@ build:
             dest: .
       docker:
         target: dev
-deploy:
+manifests:
   kustomize:
     paths:
       - k8s/dev
+deploy:
+  kubectl: {}
 portForward:
   - resourceType: Service
     resourceName: www
@@ -26,12 +28,15 @@ profiles:
       artifacts:
         - image: erulabs/seandonmooy
           context: .
-          platforms: ['linux/amd64']
           docker:
             target: runner
+          platforms:
+            - linux/amd64
       local:
         push: true
-    deploy:
+    manifests:
       kustomize:
         paths:
           - k8s/prod
+    deploy:
+      kubectl: {}

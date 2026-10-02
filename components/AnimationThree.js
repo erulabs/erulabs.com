@@ -30,11 +30,13 @@ const AnimationThree = ({ centerX, centerY, scale = 1, seed = null, isStatic = f
     import('../lib/flora/scene')
       .then(({ createFloraScene }) => {
         if (cancelled) return
+        const query = new URLSearchParams(window.location.search)
         scene = createFloraScene({
           container,
           seed: seedRef.current,
           isStatic,
-          debug: new URLSearchParams(window.location.search).get('debug') === '1',
+          debug: query.get('debug') === '1',
+          species: query.get('species'),
         })
         sceneRef.current = scene
         const p = paramsRef.current

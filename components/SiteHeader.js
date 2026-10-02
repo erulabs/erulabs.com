@@ -67,8 +67,22 @@ export default function SiteHeader({ alwaysCollapsed = false, staticFlower = fal
 
   const collapsed = scrollProgress > 0.5
 
-  // Photo size: 110px -> 48px
-  const photoSize = 110 - scrollProgress * 62
+  // Footprint reserved for the bloom: 110px -> 48px. Not a photo any more -- the
+  // avatar is smaller and sits below the links now -- but still the box everything
+  // else lays itself out against.
+  const bloomSize = 110 - scrollProgress * 62
+
+  // Avatar: 72px -> 34px. Kept well under the bloom's footprint on purpose; it is
+  // a signature under the drawing, not the subject of the header.
+  const avatarSize = 72 - scrollProgress * 38
+
+  // Drop from the hero bloom's centre to the top of the links. Measured off the
+  // corolla, not off the bloom's layout box: the head is the largest thing in the
+  // drawing and the old 110px well put the icon row inside it. Set to clear the
+  // typical head rather than the largest one -- the rare seed whose petals reach
+  // this far puts a pale rim behind a solid glyph, which reads fine, and buying
+  // the last 30px would push the avatar off a short viewport for every seed.
+  const linksGap = 178
 
   // Icon size: 1.5rem (24px) -> 1rem (16px)
   const iconSize = 1.5 - scrollProgress * 0.5
@@ -76,23 +90,25 @@ export default function SiteHeader({ alwaysCollapsed = false, staticFlower = fal
   // Mojo size: 32px -> 20px
   const mojoSize = 32 - scrollProgress * 12
 
-  // Animation scale. The open bloom reaches roughly 220px either side of its own
-  // centre, and the framing at both ends of the scroll is set by that reach: a
-  // narrow viewport has to give some of it back, and the collapsed mark has only
-  // 44px to the canvas edge and 36px to the top of a 72px header.
+  // Animation scale. The hero is three plants now, not one bloom: the group
+  // reaches roughly 320px either side of the middle flower's centre, so the
+  // viewport it has to fit into is wider than a single 220px head needed and a
+  // narrow screen gives back correspondingly more. The collapsed end is unchanged
+  // -- the companions fold away into the mark, which still has only 44px to the
+  // canvas edge and 36px to the top of a 72px header.
   const isLargeScreen = windowWidth > 768
-  const heroScale = Math.min(1, windowWidth / 470)
+  const heroScale = Math.min(1, windowWidth / 560)
   const collapsedScale = isLargeScreen ? 0.26 : 0.21
   const animationScale = heroScale + scrollProgress * (collapsedScale - heroScale)
 
-  // Photo/bloom center position
-  const initialPhotoX = windowWidth / 2
-  const collapsedPhotoX = 20 + photoSize / 2
-  const bloomCenterX = initialPhotoX + scrollProgress * (collapsedPhotoX - initialPhotoX)
+  // Bloom center position
+  const initialBloomX = windowWidth / 2
+  const collapsedBloomX = 20 + bloomSize / 2
+  const bloomCenterX = initialBloomX + scrollProgress * (collapsedBloomX - initialBloomX)
 
-  const initialPhotoY = 190 + 55
-  const collapsedPhotoY = 12 + photoSize / 2
-  const bloomCenterY = initialPhotoY + scrollProgress * (collapsedPhotoY - initialPhotoY)
+  const initialBloomY = 190 + 55
+  const collapsedBloomY = 12 + bloomSize / 2
+  const bloomCenterY = initialBloomY + scrollProgress * (collapsedBloomY - initialBloomY)
 
   return (
     <>
@@ -126,51 +142,21 @@ export default function SiteHeader({ alwaysCollapsed = false, staticFlower = fal
           zIndex: 10,
         }}
       >
-        {/* Profile photo */}
-        <div
-          onClick={e => {
-            e.preventDefault()
-            if (alwaysCollapsed) {
-              window.location.href = '/'
-            } else {
-              setFlowerSeed(Math.floor(Math.random() * 1_000_000))
-            }
-          }}
-          style={{
-            position: 'absolute',
-            left: bloomCenterX,
-            top: bloomCenterY,
-            transform: 'translate(-50%, -50%)',
-            opacity: isVisible ? 1 : 0,
-            transition: isPositioned
-              ? `opacity 2s ease-out, left 0.3s ease-out, top 0.3s ease-out, transform 0.3s ease-out`
-              : 'none',
-            cursor: 'pointer',
-          }}
-        >
-          {/* <Image
-            src={avatar}
-            title="Well, hello!"
-            alt="A picture of the author, Seandon!"
-            height={photoSize}
-            width={photoSize}
-            style={{
-              borderRadius: '100px',
-              transition: isPositioned ? 'all 0.3s ease' : 'none',
-            }}
-          /> */}
-        </div>
-
-        {/* Social icons */}
+        {/* Social icons, with the avatar underneath them. Expanded, this is a
+            column centred under the bloom: links first, then the photo. Collapsed,
+            the same two children lay out as one row beside the header mark -- a
+            72px bar has no room for a second line, and the flex direction is the
+            only thing that has to change to get there. */}
         <div
           style={{
             position: 'absolute',
-            left: collapsed ? bloomCenterX + photoSize / 2 + 16 : bloomCenterX,
-            top: collapsed ? bloomCenterY : bloomCenterY + photoSize / 2 + 24,
+            left: collapsed ? bloomCenterX + bloomSize / 2 + 16 : bloomCenterX,
+            top: collapsed ? bloomCenterY : bloomCenterY + linksGap,
             transform: collapsed ? 'translateY(-50%)' : 'translateX(-50%)',
             display: 'flex',
+            flexDirection: collapsed ? 'row' : 'column',
             alignItems: 'center',
-            gap: collapsed ? '0.75rem' : '1.5rem',
+            gap: collapsed ? '0.75rem' : '1.25rem',
             opacity: isVisible ? 1 : 0,
             transition: isPositioned
               ? `opacity 2s ease-out, left 0.3s ease-out, top 0.3s ease-out, transform 0.3s ease-out, gap 0.3s ease-out`
@@ -281,6 +267,35 @@ export default function SiteHeader({ alwaysCollapsed = false, staticFlower = fal
                 style={{ transition: 'all 0.3s ease' }}
               />
             </a>
+          </div>
+
+          <div
+            onClick={e => {
+              e.preventDefault()
+              if (alwaysCollapsed) {
+                window.location.href = '/'
+              } else {
+                setFlowerSeed(Math.floor(Math.random() * 1_000_000))
+              }
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+            }}
+          >
+            <Image
+              src={avatar}
+              title={alwaysCollapsed ? 'Back to the front page' : 'Well, hello! (click to grow new flowers)'}
+              alt="A picture of the author, Seandon!"
+              height={avatarSize}
+              width={avatarSize}
+              style={{
+                borderRadius: '100px',
+                transition: isPositioned ? 'all 0.3s ease' : 'none',
+              }}
+            />
           </div>
         </div>
       </header>

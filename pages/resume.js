@@ -70,7 +70,7 @@ export default function Resume() {
     <>
       <Head>
         <title>Resume | Seandon Mooy</title>
-        <meta name="description" content="Resume of Seandon Mooy — Founder & Senior Platform Engineer" />
+        <meta name="description" content="Resume of Seandon Mooy — Staff / Principal Platform Engineer" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/favicon.ico" />
         <meta name="color-scheme" content="light" />
@@ -120,7 +120,7 @@ export default function Resume() {
                     marginBottom: 0,
                   }}
                 >
-                  Founder &amp; Senior Platform Engineer
+                  Staff / Principal Platform Engineer
                 </h2>
 
                 {/* Contact strip — mobile only, sits right under the title */}
@@ -147,20 +147,21 @@ export default function Resume() {
                   dateRange="Nov 2022 – Present"
                   location="Remote from Santa Barbara, CA"
                 >
-                  Joined as first platform engineer, built a great team. Migrated infrastructure from bespoke to AWS
-                  EKS. Reduced downtime and increased deployment speed dramatically. Cut costs aggressively. Worked
-                  across teams to improve performance and drive velocity. Implemented an operational excellence program.
+                  Built a cloud platform team of 5. Owner of production AWS EKS platform. Cut infrastructure spend ~25%.
+                  classdojo.com API at 99.999% HTTP 2xx over 30 days in back-to-school 2026. ~75 deploys a day; test
+                  suite from 12k to 65k tests while CI time went down by 50%. Hundreds of internal apps on the platform.
+                  About half the week still hands-on architecture and engineering.
                 </Job>
 
                 <Job
                   title="Founder / CTO"
                   company="KubeSail"
-                  dateRange="Jul 2019 – Jan 2024"
+                  dateRange="2019 – 2025"
                   location="Palo Alto / Pasadena, CA"
                 >
-                  Founded a startup that makes self-hosting easy. Built and designed the company: hardware, frontend,
-                  backend, infrastructure, marketing, sales, community management, factory assembly, taxes, etc!
-                  Launched $200k Kickstarter. Funded by YCombinator in S19.
+                  YC S19. Built KubeSail, a self-hosting platform, and the PiBox — a Raspberry Pi Kubernetes/NAS
+                  appliance. $200k Kickstarter. Designed the hardware and the hosted Kubernetes product. Nights and
+                  weekends from Nov 2022 after joining ClassDojo; sunset hosted services in 2025.
                 </Job>
 
                 <Job
@@ -170,8 +171,8 @@ export default function Resume() {
                   location="San Francisco, CA"
                 >
                   Transformed RunKit&apos;s reliability engineering from prototype to enterprise-ready. Built a
-                  &ldquo;remote-code-execution-as-a-service&rdquo; platform secure enough for Stripe. Sat on the TC39
-                  ECMAScript advisory board.
+                  &ldquo;remote-code-execution-as-a-service&rdquo; platform secure enough for Stripe. TC39 delegate
+                  (RunKit / Stripe).
                 </Job>
 
                 <Job
@@ -180,10 +181,10 @@ export default function Resume() {
                   dateRange="Feb 2016 – Jul 2017"
                   location="San Francisco, CA"
                 >
-                  Part of a very small team with extremely high traffic (top-10 site, 3-person SRE team).
-                  Rearchitected several internet-facing apps to improve reliability and performance. Reduced p99 latency
-                  by a factor of 10. Dramatic optimization, upgrade, and migration of extremely busy MySQL datastores
-                  with no downtime.
+                  Part of a very small team with extremely high traffic (top-10 site, 3-person SRE team). Rearchitected
+                  several internet-facing apps to improve reliability and performance. Reduced p99 latency by a factor
+                  of 10. Dramatic optimization, upgrade, and migration of extremely busy MySQL datastores with no
+                  downtime.
                 </Job>
 
                 <Job
@@ -247,7 +248,7 @@ export default function Resume() {
                 </div>
 
                 <div className="resume-hide-mobile">
-                  <RightSectionLabel>Strong Suits</RightSectionLabel>
+                  <RightSectionLabel>Skills</RightSectionLabel>
                   <ul
                     style={{
                       listStyle: 'none',
@@ -269,9 +270,9 @@ export default function Resume() {
                     ))}
                   </ul>
 
-                  <RightSectionLabel>Some favorite niches</RightSectionLabel>
+                  <RightSectionLabel>Stack</RightSectionLabel>
                   <p style={{ fontSize: '0.82rem', color: '#444', lineHeight: 1.8, margin: 0 }}>
-                    Kubernetes, TypeScript, Pulumi, Argo, ScyllaDB, Vitess, Varnish, Mastra
+                    Kubernetes, TypeScript, Pulumi, Argo, ScyllaDB, Vitess, Varnish
                   </p>
                 </div>
 

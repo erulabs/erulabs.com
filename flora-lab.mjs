@@ -4,9 +4,10 @@
 import sharp from 'sharp'
 import { Matrix4, Vector3 } from 'three'
 
+import { BOUQUET, bouquetSeed, companionReveal, fitCompanion } from './lib/flora/composition.js'
 import { buildGeometry } from './lib/flora/geometry.js'
 import { KIND_LEAF, KIND_PETAL, KIND_RECEPTACLE, KIND_STEM, createGenome } from './lib/flora/genome.js'
-import { BLUSH_AMOUNT, BLUSH_SPREAD, FOLIAGE_AMOUNT, GRAPHITE } from './lib/flora/palette.js'
+import { GRAPHITE } from './lib/flora/palette.js'
 import { createSolver, stepSolver, writePose } from './lib/flora/physics.js'
 import { buildSkeletonSpec, instantiateSkeleton } from './lib/flora/skeleton.js'
 
@@ -15,6 +16,9 @@ const H = Number(process.env.VH || 700)
 const COLS = Number(process.env.COLS || 2)
 const SEEDS = (process.env.SEEDS || '1,7,42,4242,555,90210').split(',').map(Number)
 const SCROLLED = process.env.SCROLLED === '1'
+// SOLO=1 renders slot 0 alone, which is the right view for judging one genome.
+// Otherwise a tile is the whole three-plant arrangement, as the page draws it.
+const SOLO = process.env.SOLO === '1'
 const KEY = new Vector3(-0.45, 0.78, 0.44).normalize()
 const FILL = new Vector3(0.55, -0.35, 0.76).normalize()
 
@@ -36,8 +40,9 @@ function hsv2rgb(h, s, v) {
 }
 
 // plant.js without the meshes: the rasteriser skins the geometry itself.
+// SPECIES=orchid forces a body plan for every plant in the tile.
 function build(seed) {
-  const genome = createGenome(seed)
+  const genome = createGenome(seed, process.env.SPECIES || null)
   const spec = buildSkeletonSpec(genome)
   const { bones, root, skeleton } = instantiateSkeleton(spec)
   const geometry = buildGeometry(spec, genome)
@@ -73,9 +78,24 @@ function build(seed) {
       if (w === 0) continue
       const b = si[v * 4 + k]
       m.multiplyMatrices(bones[b].matrixWorld, inv[b])
-      accP.add(p.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).applyMatrix4(m).multiplyScalar(w))
-      accN.add(n.set(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]).transformDirection(m).multiplyScalar(w))
-      accD.add(d.set(dir[v * 3], dir[v * 3 + 1], dir[v * 3 + 2]).transformDirection(m).multiplyScalar(w))
+      accP.add(
+        p
+          .set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2])
+          .applyMatrix4(m)
+          .multiplyScalar(w)
+      )
+      accN.add(
+        n
+          .set(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2])
+          .transformDirection(m)
+          .multiplyScalar(w)
+      )
+      accD.add(
+        d
+          .set(dir[v * 3], dir[v * 3 + 1], dir[v * 3 + 2])
+          .transformDirection(m)
+          .multiplyScalar(w)
+      )
     }
     accN.normalize()
     for (let c = 0; c < 3; c++) {
@@ -90,23 +110,31 @@ function build(seed) {
       outDir[v * 3 + 2] = 0
     }
   }
-  return { genome, spec, geo, skinned, normals, outDir, off: { x: -anchor.x, y: -anchor.y } }
+  return { seed, genome, spec, geo, skinned, normals, outDir, off: { x: -anchor.x, y: -anchor.y, z: 0 } }
 }
 
 function render(seed) {
-  const plant = build(seed)
-  const { geo, skinned, normals, outDir } = plant
-  const hsv = geo.attributes.aHSV.array
-  const param = geo.attributes.aParam.array
-  const kind = geo.attributes.aKind.array
-  const radius = geo.attributes.aRadius.array
-  const idx = geo.index.array
+  // Every tile is the page's arrangement, not a single plant: composition is the
+  // thing that needs judging now, and a flower that looks right alone can still
+  // collide with its neighbour's head or leave a hole in the middle of the group.
+  const layout = SOLO ? BOUQUET.slice(0, 1) : BOUQUET
+  const instances = layout.map(slot => ({ slot, plant: build(bouquetSeed(seed, slot.salt)) }))
+  const heroHead = instances[0].plant.genome.headRadius
 
-  const heroScale = Math.min(1, W / 470)
+  const heroScale = Math.min(1, W / (SOLO ? 470 : 560))
   const collapsedScale = W > 768 ? 0.26 : 0.21
   const scale = SCROLLED ? collapsedScale : heroScale
   const cx = SCROLLED ? 44 : W / 2
   const cy = SCROLLED ? 36 : 245
+
+  const reveal = companionReveal(scale)
+  for (const inst of instances) {
+    const shown = inst.slot.companion ? reveal : 1
+    inst.shown = shown
+    inst.fit =
+      (inst.slot.companion ? fitCompanion(inst.slot.scale, heroHead, inst.plant.genome.headRadius) : inst.slot.scale) *
+      Math.max(shown, 0.001)
+  }
 
   const rgb = new Uint8Array(W * H * 3).fill(255)
   const depth = new Float32Array(W * H).fill(-Infinity)
@@ -114,40 +142,93 @@ function render(seed) {
   const py = new Float32Array(3)
   const pz = new Float32Array(3)
 
-  function project(v, j, outline) {
-    let x = cx + (skinned[v * 3] + plant.off.x) * scale
-    let y = cy - (skinned[v * 3 + 1] + plant.off.y) * scale
-    if (outline) {
-      const dx = outDir[v * 3]
-      const dy = -outDir[v * 3 + 1]
-      const l = Math.hypot(dx, dy)
-      if (l > 1e-5) {
-        const minW = 1.8 * (scale < 0.35 ? 0.55 : scale < 1 ? 0.55 + 0.45 * (scale - 0.35) / 0.65 : 1)
-        const w = Math.max(minW, Math.min(2.6, 0.45 * radius[v] * scale))
-        x += (dx / l) * w
-        y += (dy / l) * w
+  const graphiteCol = GRAPHITE.map(c => 255 * c)
+
+  // Hull pass for every plant first, exactly like the renderer's renderOrder 0,
+  // then the shaded pass for every plant. One shared depth buffer, so a companion
+  // set back in z is occluded by the hero the same way it is on the page.
+  for (const inst of instances) drawPlant(inst, true)
+  for (const inst of instances) drawPlant(inst, false)
+
+  function drawPlant({ slot, plant, fit, shown }, hull) {
+    if (shown <= 0.01) return
+    const { geo, skinned, normals, outDir } = plant
+    const hsv = geo.attributes.aHSV.array
+    const { param, kind, radius } = unpacked(geo)
+    const idx = geo.index.array
+    const g = plant.genome
+    // The scene multiplies the group scale by the slot's, and offsets are in the
+    // group's own pre-scale units.
+    const s = scale * fit
+    const ox = cx + slot.x * shown * scale
+    const oy = cy - slot.y * shown * scale
+
+    function project(v, j, outline) {
+      let x = ox + (skinned[v * 3] + plant.off.x) * s
+      let y = oy - (skinned[v * 3 + 1] + plant.off.y) * s
+      if (outline) {
+        const dx = outDir[v * 3]
+        const dy = -outDir[v * 3 + 1]
+        const l = Math.hypot(dx, dy)
+        if (l > 1e-5) {
+          const minW = 1.8 * (s < 0.35 ? 0.55 : s < 1 ? 0.55 + (0.45 * (s - 0.35)) / 0.65 : 1)
+          const w = Math.max(minW, Math.min(2.6, 0.45 * radius[v] * s))
+          x += (dx / l) * w
+          y += (dy / l) * w
+        }
       }
+      px[j] = x
+      py[j] = y
+      pz[j] = (skinned[v * 3 + 2] + plant.off.z) * s + slot.z - (outline ? 1.5 : 0)
     }
-    px[j] = x
-    py[j] = y
-    pz[j] = skinned[v * 3 + 2] - (outline ? 1.5 : 0)
-  }
 
-  // Stand-in for the shader's three screen-space hatch layers: same angles,
-  // periods and tone gates, without the noise wobble that breaks the strokes up.
-  function hatchAt(x, y, ang, period, widthPx) {
-    const across = -Math.sin(ang) * x + Math.cos(ang) * y
-    const f = Math.abs((((across / period) % 1) + 1) % 1 - 0.5) * period
-    return f < widthPx * 0.5 ? 1 : 0
-  }
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t]
+      project(a, 0, hull)
+      project(idx[t + 1], 1, hull)
+      project(idx[t + 2], 2, hull)
 
-  function hatchCover(x, y, tone, seed) {
-    const a0 = 0.62 + seed * 0.9
-    let h = 0
-    h = Math.max(h, hatchAt(x, y, a0, 9, 1.3) * smoothstep(0.22, 0.46, tone))
-    h = Math.max(h, hatchAt(x, y, a0 + 1.05, 9, 1.2) * smoothstep(0.46, 0.68, tone))
-    h = Math.max(h, hatchAt(x, y, a0 - 0.9, 5.94, 1.1) * smoothstep(0.68, 0.9, tone))
-    return h * 0.94
+      if (hull) {
+        fill(graphiteCol)
+        continue
+      }
+
+      let nx = 0
+      let ny = 0
+      let nz = 0
+      for (const v of [a, idx[t + 1], idx[t + 2]]) {
+        nx += normals[v * 3]
+        ny += normals[v * 3 + 1]
+        nz += normals[v * 3 + 2]
+      }
+      const nl = Math.hypot(nx, ny, nz) || 1
+      nx /= nl
+      ny /= nl
+      nz /= nl
+      if (nz < 0) {
+        nx = -nx
+        ny = -ny
+        nz = -nz
+      }
+      const key = (nx * KEY.x + ny * KEY.y + nz * KEY.z) * 0.5 + 0.5
+      const fillL = (nx * FILL.x + ny * FILL.y + nz * FILL.z) * 0.5 + 0.5
+      const lum = Math.min(Math.max(key * 0.75 + fillL * 0.25, 0), 1)
+      const shade = Math.min(Math.max(1 - lum, 0), 1)
+
+      const isStem = kind[a] === KIND_STEM
+      const isLeaf = kind[a] === KIND_LEAF
+      const isPetal = kind[a] === KIND_PETAL
+      const isReceptacle = kind[a] === KIND_RECEPTACLE
+      let radial = 1 - smoothstep(0, g.blushSpread, param[a])
+      radial *= radial
+      const blush = isPetal ? radial : isReceptacle ? 0.95 : 0
+      const foliage = isStem ? 0.7 : isLeaf ? 0.28 : 0
+      const bloom = isPetal || isReceptacle ? 1 : 0
+      const washAmt = (blush * g.blushAmount + foliage * g.foliageAmount) * (0.85 + 0.15 * shade)
+      const wash = hsv2rgb(hsv[a * 3], hsv[a * 3 + 1] * (0.55 + 0.35 * bloom), 0.93 - 0.19 * shade)
+
+      fill([0, 1, 2].map(i => 255 * (1 - washAmt + washAmt * wash[i])))
+    }
   }
 
   function fill(col) {
@@ -175,59 +256,6 @@ function render(seed) {
     }
   }
 
-  const graphiteCol = GRAPHITE.map(c => 255 * c)
-
-  // Hull pass first, exactly like the renderer's renderOrder 0.
-  for (let t = 0; t < idx.length; t += 3) {
-    project(idx[t], 0, true)
-    project(idx[t + 1], 1, true)
-    project(idx[t + 2], 2, true)
-    fill(graphiteCol)
-  }
-
-  for (let t = 0; t < idx.length; t += 3) {
-    const a = idx[t]
-    project(a, 0, false)
-    project(idx[t + 1], 1, false)
-    project(idx[t + 2], 2, false)
-
-    let nx = 0
-    let ny = 0
-    let nz = 0
-    for (const v of [a, idx[t + 1], idx[t + 2]]) {
-      nx += normals[v * 3]
-      ny += normals[v * 3 + 1]
-      nz += normals[v * 3 + 2]
-    }
-    const nl = Math.hypot(nx, ny, nz) || 1
-    nx /= nl
-    ny /= nl
-    nz /= nl
-    if (nz < 0) {
-      nx = -nx
-      ny = -ny
-      nz = -nz
-    }
-    const key = (nx * KEY.x + ny * KEY.y + nz * KEY.z) * 0.5 + 0.5
-    const fillL = (nx * FILL.x + ny * FILL.y + nz * FILL.z) * 0.5 + 0.5
-    const lum = Math.min(Math.max(key * 0.75 + fillL * 0.25, 0), 1)
-    const shade = Math.min(Math.max(1 - lum, 0), 1)
-
-    const isStem = kind[a] === KIND_STEM
-    const isLeaf = kind[a] === KIND_LEAF
-    const isPetal = kind[a] === KIND_PETAL
-    const isReceptacle = kind[a] === KIND_RECEPTACLE
-    let radial = 1 - smoothstep(0, BLUSH_SPREAD, param[a])
-    radial *= radial
-    const blush = isPetal ? radial : isReceptacle ? 0.95 : 0
-    const foliage = isStem ? 0.7 : isLeaf ? 0.28 : 0
-    const bloom = isPetal || isReceptacle ? 1 : 0
-    const washAmt = (blush * BLUSH_AMOUNT + foliage * FOLIAGE_AMOUNT) * (0.85 + 0.15 * shade)
-    const wash = hsv2rgb(hsv[a * 3], hsv[a * 3 + 1] * (0.55 + 0.35 * bloom), 0.93 - 0.19 * shade)
-
-    fill([0, 1, 2].map(i => 255 * (1 - washAmt + washAmt * wash[i])))
-  }
-
   for (let y = 0; y < H; y++) {
     for (const x of [0, W - 1]) {
       const o = (y * W + x) * 3
@@ -237,13 +265,51 @@ function render(seed) {
     }
   }
 
-  const g = plant.genome
-  console.log(
-    `seed ${seed}  ${g.petalCount}x${g.petalRows}  full ${g.corollaFullness.toFixed(2)}  ` +
-      `len ${g.petalLength.toFixed(0)}  wid ${g.petalWidth.toFixed(0)}  base ${g.petalBaseWidth.toFixed(2)}  ` +
-      `tilt ${g.petalTilt.toFixed(2)}  bones ${plant.spec.count}  cover ${coverage(plant).toFixed(2)}`
-  )
-  return sharp(Buffer.from(rgb), { raw: { width: W, height: H, channels: 3 } }).png().toBuffer()
+  // The band SiteHeader hands to the links and the avatar, drawn so it is obvious
+  // when a bloom has grown into the text.
+  if (!SCROLLED && process.env.GUIDES === '1') {
+    for (const y of [423, 455, 475, 547]) {
+      if (y >= H) continue
+      for (let x = 0; x < W; x++) {
+        const o = (y * W + x) * 3
+        rgb[o] = Math.min(255, rgb[o] * 0.6 + 90)
+        rgb[o + 1] = rgb[o + 1] * 0.6
+        rgb[o + 2] = rgb[o + 2] * 0.6
+      }
+    }
+  }
+
+  for (const { fit, plant } of instances) {
+    const g = plant.genome
+    console.log(
+      `seed ${String(plant.seed).padStart(10)}  ${g.species.padEnd(10)}  x${fit.toFixed(2)}  ${g.petalCount}x${
+        g.petalRows
+      }  ` +
+        `full ${g.corollaFullness.toFixed(2)}  len ${g.petalLength.toFixed(0)}  wid ${g.petalWidth.toFixed(0)}  ` +
+        `tilt ${g.petalTilt.toFixed(2)}  curl ${g.petalCurl.toFixed(2)}  stem ${g.stemBaseRadius.toFixed(1)}  ` +
+        `blush ${g.blushAmount.toFixed(2)}/${g.blushSpread.toFixed(2)}  bones ${plant.spec.count}  ` +
+        `cover ${coverage(plant).toFixed(2)}`
+    )
+  }
+  return sharp(Buffer.from(rgb), { raw: { width: W, height: H, channels: 3 } })
+    .png()
+    .toBuffer()
+}
+
+// geometry.js packs the per-vertex scalars four to an attribute.
+function unpacked(geo) {
+  const meta = geo.attributes.aMeta.array
+  const surf = geo.attributes.aSurf.array
+  const n = geo.attributes.position.count
+  const param = new Float32Array(n)
+  const kind = new Float32Array(n)
+  const radius = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    param[i] = meta[i * 4]
+    kind[i] = meta[i * 4 + 1]
+    radius[i] = surf[i * 4 + 2]
+  }
+  return { param, kind, radius }
 }
 
 function smoothstep(a, b, x) {
@@ -255,7 +321,7 @@ function smoothstep(a, b, x) {
 // seen from the camera. This is the "no gaps" number.
 function coverage(plant) {
   const { geo, skinned } = plant
-  const kind = geo.attributes.aKind.array
+  const { kind } = unpacked(geo)
   const idx = geo.index.array
   const S = 160
   let minX = Infinity
